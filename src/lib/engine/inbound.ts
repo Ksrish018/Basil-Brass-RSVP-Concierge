@@ -87,10 +87,40 @@ export interface ProcessResult {
   guestId?: string;
 }
 
+/**
+ * Processes one inbound reply. The webhook's background job and the tick can both pick up
+ * the same reply, so the message is claimed atomically first: only one caller does the
+ * work. A claim that dies mid-way (timeout, crash) is released by the tick after 3 minutes.
+ */
 export async function processInbound(messageId: string, store: Store = getStore()): Promise<ProcessResult> {
   const msg = await store.getMessage(messageId);
   if (!msg) return { status: "unmatched", reason: "message not found" };
   if (!PENDING.includes(msg.status)) return { status: msg.status, reason: "already processed" };
+  if (!(await store.claimMessage(msg.id, [msg.status], "processing"))) return { status: "processing", reason: "being processed by another worker" };
+  await store.updateMessage(msg.id, { meta: { ...(msg.meta ?? {}), claimed_at: iso(clock.now()), prev_status: msg.status } });
+  try {
+    return await processClaimed(msg, store);
+  } catch (e) {
+    await store.updateMessage(msg.id, { status: msg.status, error: (e as Error).message.slice(0, 300) });
+    throw e;
+  }
+}
+
+/** Releases claims older than 3 minutes so a crashed worker never strands a reply. */
+export async function releaseStaleClaims(store: Store = getStore()) {
+  const stuck = await store.listMessages({ direction: "in", status: ["processing"] });
+  let released = 0;
+  for (const m of stuck) {
+    const at = Date.parse(String(m.meta?.claimed_at ?? m.created_at));
+    if (clock.now() - at > 3 * 60_000) {
+      await store.claimMessage(m.id, ["processing"], (m.meta?.prev_status as MessageRow["status"]) ?? "received");
+      released++;
+    }
+  }
+  return released;
+}
+
+async function processClaimed(msg: MessageRow, store: Store): Promise<ProcessResult> {
 
   // Body: demo replies carry it; live replies need one extra call.
   let body = msg.body;

@@ -236,6 +236,16 @@ describe("tool failures (DP9)", () => {
     expect(e.report_text).toMatch(/Undeliverable: G00[12]\./);
   });
 
+  it("a reply picked up by two workers at once is parsed exactly once", async () => {
+    const id = await startLive({ guests: [guestRow(1)] });
+    const last = env.mailer.sent[env.mailer.sent.length - 1];
+    const { row } = await recordInbound({ providerId: "race-1", from: "g1@example.com", subject: `Re: ${last.subject}`, inReplyTo: last.rfcMessageId, body: "maybe, let me check" });
+    const results = await Promise.all([processInbound(row.id), processInbound(row.id), tickAll()]);
+    expect(results[0].status === "processed" || results[1].status === "processed").toBe(true);
+    expect(await env.store.listParses(id)).toHaveLength(1);
+    expect(sentTo(1).filter((m) => m.subject.includes("quick question"))).toHaveLength(1);
+  });
+
   it("webhook delivered twice is deduplicated", async () => {
     await startLive({ guests: [guestRow(1)] });
     const a = await recordInbound({ providerId: "same", from: "g1@example.com", subject: "Re: [EV-01] x", inReplyTo: null, body: "Yes!" });

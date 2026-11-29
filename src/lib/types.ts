@@ -97,6 +97,7 @@ export type MessageStatus =
   | "undeliverable"
   // inbound
   | "received"
+  | "processing"
   | "parse_queued"
   | "processed"
   | "unmatched"
