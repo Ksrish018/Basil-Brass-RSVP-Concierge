@@ -1,0 +1,53 @@
+// GET [?deep=1]: service health for checkpoint C2 (database, email, model, gateway, tracing).
+// Reports configured/reachable only; never returns key values.
+import { config, hasLangfuse, hasModel, hasResend, hasSupabase } from "@/lib/config";
+import { route } from "@/lib/http";
+import { parserRoute } from "@/lib/parse/llm";
+import { getStore } from "@/lib/store";
+
+export const runtime = "nodejs";
+export const dynamic = "force-dynamic";
+
+async function probe(url: string, init: RequestInit = {}) {
+  try {
+    const r = await fetch(url, { ...init, signal: AbortSignal.timeout(5000) });
+    return r.ok ? "ok" : `error ${r.status}`;
+  } catch (e) {
+    return `unreachable: ${(e as Error).message}`;
+  }
+}
+
+export const GET = route(async (req) => {
+  const deep = new URL(req.url).searchParams.get("deep") === "1";
+  const store = getStore();
+  const dbOk = await store.ping().catch(() => false);
+  const database = { store: store.kind, configured: hasSupabase(), status: dbOk ? "ok" : "error" };
+  const email = {
+    configured: hasResend(),
+    webhook_secret: !!config.resendWebhookSecret,
+    status: !hasResend()
+      ? "not configured"
+      : deep
+        ? await probe("https://api.resend.com/domains", { headers: { Authorization: `Bearer ${config.resendApiKey}` } })
+        : "configured",
+  };
+  const model = {
+    configured: hasModel(),
+    route: parserRoute(),
+    anthropic: !!config.anthropicApiKey,
+    gemini: !!config.geminiApiKey,
+    status: !hasModel()
+      ? "rule-based parser (no model key)"
+      : deep && config.anthropicApiKey
+        ? await probe("https://api.anthropic.com/v1/models", { headers: { "x-api-key": config.anthropicApiKey, "anthropic-version": "2023-06-01" } })
+        : "configured",
+  };
+  const gateway = { configured: !!config.portkeyApiKey, config_id: !!config.portkeyConfigId, status: config.portkeyApiKey ? "configured" : "not configured" };
+  const tracing = {
+    configured: hasLangfuse(),
+    status: !hasLangfuse() ? "not configured" : deep ? await probe(`${config.langfuseHost.replace(/\/$/, "")}/api/public/health`) : "configured",
+  };
+  const lastTick = await store.getSetting<{ at: string }>("last_tick").catch(() => null);
+  const scheduler = { cron_secret: !!config.cronSecret, last_tick: lastTick?.at ?? null };
+  return Response.json({ ok: dbOk, app_env: config.appEnv, database, email, model, gateway, tracing, scheduler }, { status: dbOk ? 200 : 503 });
+});
