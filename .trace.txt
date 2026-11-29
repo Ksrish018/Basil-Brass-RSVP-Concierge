@@ -1,6 +1,0 @@
-event running close_at=2026-11-29T13:23:52.91+00:00 last_tick=2026-11-29T13:16:02.752+00:00
-guest ACCEPTED plus=3 diet=[] reminders=0 final=null
-out invite sent 2026-11-29T13:13:54.173+00:00  
-in reply processed 2026-11-29T13:14:55.413+00:00  
-parse gemini-3.8-flash parsed {"a":"yes","p":3,"d":0}
-parse gemini-3.8-flash parsed {"a":"yes","p":3,"d":0}
