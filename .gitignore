@@ -13,3 +13,7 @@ next-env.d.ts
 .vercel
 .DS_Store
 evals/report.md
+
+.vercel
+.env*
+!.env.example

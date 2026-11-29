@@ -50,6 +50,7 @@ export class ResendMailer implements Mailer {
           from: config.emailFrom,
           to: [email.to],
           subject: email.subject,
+          ...(config.emailReplyTo ? { reply_to: config.emailReplyTo } : {}),
           text: email.text,
           headers: { "Message-ID": email.rfcMessageId },
         }),

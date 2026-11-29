@@ -15,6 +15,8 @@ export const config = {
   resendApiKey: env("RESEND_API_KEY"),
   resendWebhookSecret: env("RESEND_WEBHOOK_SECRET"),
   emailFrom: env("EMAIL_FROM"),
+  /** Where guest replies go (e.g. rsvp@<id>.resend.app without a custom domain). */
+  emailReplyTo: env("EMAIL_REPLY_TO"),
 
   portkeyApiKey: env("PORTKEY_API_KEY"),
   portkeyConfigId: env("PORTKEY_CONFIG_ID"),
