@@ -138,11 +138,19 @@ export async function confirmEvent(eventId: string, opts: { acknowledgeWarnings:
 
   const running = (await store.getEvent(eventId))!;
   const guests = await store.listGuests(eventId);
-  for (const g of guests) {
-    if (await store.updateGuest(eventId, g.guest_id, { state: "INVITED" }, "PENDING_VALIDATION")) {
-      await recordTransition(store, { eventId, guestId: g.guest_id, from: "PENDING_VALIDATION", to: "INVITED", reason: "Host confirmed roster; invite queued (R1)", atIso: iso(t0) });
-      await enqueueGuestEmail(running, { ...g, state: "INVITED" }, "invite", null, store);
-    }
+  // Guests are independent, so their three writes run in parallel (the database is remote).
+  const POOL = 10;
+  for (let i = 0; i < guests.length; i += POOL) {
+    await Promise.all(
+      guests.slice(i, i + POOL).map(async (g) => {
+        if (await store.updateGuest(eventId, g.guest_id, { state: "INVITED" }, "PENDING_VALIDATION")) {
+          await Promise.all([
+            recordTransition(store, { eventId, guestId: g.guest_id, from: "PENDING_VALIDATION", to: "INVITED", reason: "Host confirmed roster; invite queued (R1)", atIso: iso(t0) }),
+            enqueueGuestEmail(running, { ...g, state: "INVITED" }, "invite", null, store),
+          ]);
+        }
+      }),
+    );
   }
   return running;
 }

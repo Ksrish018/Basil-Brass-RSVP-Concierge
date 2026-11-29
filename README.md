@@ -1,15 +1,41 @@
 # Basil & Brass RSVP Concierge
 
-Turns one uploaded guest list into a reliable final headcount and dietary summary for the host, within two hours, with no one chasing guests. Built from the PRD (Basil & Brass RSVP Concierge — Product Requirements Document).
+**Every seat, accounted for.** Upload one guest list, and the concierge writes to every guest, reads their replies (in English, Hindi or Hinglish), sends gentle reminders, and within two hours hands the host a sealed **function sheet**: confirmed covers, kitchen notes, and anything that needs the host's judgement. Nobody chases guests.
 
-**Status:** API layer complete (checkpoints C3 upload/validation, C4 state machine/allocation, C5 demo mode, plus the live email loop wiring for C6). Front end (C7) is a placeholder page.
+**Live app:** https://basil-brass-rsvp-concierge-pkfj.vercel.app
+
+## Try it in three minutes
+
+1. Open the live app and choose **Try the demo**. No sign-in needed.
+2. **Prepare the demo**, review the sample guest list, then **Begin RSVPs**.
+3. In the **Guest inbox**, reply as any guest. Tap a ready-made reply (a +1, a "maybe", a vegan colleague, "please stop emailing me", even a prompt injection) or write your own.
+4. Watch **The evening at a glance**: plain-sentence replies, covers held, kitchen notes, and "Requires your attention" for silent VIPs.
+5. **Skip to next moment** until the close, then open the sealed **function sheet** and **Copy for caterer**.
+
+The demo never sends real email. Letters go to an in-app outbox.
+
+## Screens
+
+| Screen | What it does |
+|---|---|
+| Welcome | What the concierge does, with **Plan an event** and **Try the demo** |
+| Events | Every event with covers held, reply progress, and whether anything needs attention |
+| New event | Drop the Excel template; every check shown at once; roster and timeline preview; a confirm sheet before any email |
+| The evening at a glance | Host briefing, covers gauge, timeline, attention card, kitchen notes, latest replies ("How we read this" shows the AI's exact evidence, with **Correct this**), searchable guest list |
+| Function sheet | Sealed covers, kitchen notes, reserve list, VIP notes, **Copy for caterer** (exact report format), **Print**, and post-event attendance |
+| Health and cost | Spend, daily AI budget, stop-rule counters, service status, accuracy against real attendance, **Pause all sending** |
+| House rules | The 18 rules the system enforces |
+
+Design: pearl white, Apple-like premium (graphite type, one deep basil accent, champagne details), with a true-black dark mode. Works from 375px phones up.
+
+**Access:** the app is deliberately open. There's no login, and anyone with the link can see and run events. Don't upload real guest data you wouldn't share with everyone who has the URL.
 
 ## Run locally
 
 ```bash
 npm install
 npm run dev        # http://localhost:3000
-npm test           # 64 tests: rules, validation, parser, end-to-end engine
+npm test           # 70 tests: rules, validation, parser, end-to-end engine
 ```
 
 With no `.env.local`, the app runs on an **in-memory store** with the **rule-based parser** — enough to run the whole demo. Copy `.env.example` to `.env.local` to connect real services. `.env.local` is git-ignored; never commit keys.
@@ -32,13 +58,14 @@ A rule-driven state machine with exactly one AI step (reading a guest's reply). 
 | Close: allocate, waitlist, escalations, report | `src/lib/engine/close.ts` |
 | Per-minute tick | `src/lib/engine/tick.ts` |
 | Store: Supabase (live) / memory (dev, demo, tests) | `src/lib/store/` |
+| Screens and components | `src/app/`, `src/components/`, `src/lib/client/` |
 | Database schema, RLS, pg_cron | `supabase/migrations/0001_init.sql` |
 
 Safety properties enforced in code and tested: no email to declined/opted-out guests; max 2 reminders and 1 clarification; headcount never above capacity; only roster guests and the host are ever emailed (never the caterer); demo events can never reach Resend; every subject starts `[EV-xx]`; close runs exactly once.
 
 ## API
 
-Auth: when Supabase is configured, host routes need `Authorization: Bearer <Supabase access token>` (magic-link session). Without Supabase, a local dev user is used. Demo routes need no sign-in.
+Access: no sign-in on any route (the app is deliberately open). Every request acts as one shared owner user; see `src/lib/auth.ts`.
 
 | Route | Method | What it does |
 |---|---|---|

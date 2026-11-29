@@ -1,8 +1,11 @@
 // Email templates (PRD 9.4). Templated, never model-drafted. Every subject starts [EV-xx] (R15).
+// Bodies read as letters from a fine house; subjects stay exactly as the PRD specifies.
 import type { EmailKind, EventRow, GuestRow } from "../types";
 
-const FOOTER = "\n\n— Basil & Brass Events, Pune\nReply \"stop\" at any time and we will not email you again.";
-const HOST_FOOTER = "\n\n— Basil & Brass RSVP Concierge";
+const NL = "\n";
+const SIGNATURE = [NL, "With warm regards,", "The Basil & Brass Concierge", "Basil & Brass Events, Pune"].join(NL);
+const FOOTER = `${SIGNATURE}${NL}${NL}Should you prefer not to receive further letters about this event, reply "stop" and we will not write again.`;
+const HOST_FOOTER = `${NL}${NL}— Your Basil & Brass Concierge`;
 
 export interface RenderedEmail {
   subject: string;
@@ -39,46 +42,50 @@ export function subjectFor(kind: EmailKind, ctx: TemplateContext): string {
   }
 }
 
-const THREE_QUESTIONS =
-  "Could you reply to this email and tell us: are you coming (yes or no), will you bring anyone (and how many), and do you or your guests have any dietary needs?";
+const THREE_QUESTIONS = [
+  "So that we may prepare everything just so, would you reply to this letter and let us know:",
+  "",
+  "- whether you will be joining us (yes or no),",
+  "- whether anyone will accompany you, and if so how many, and",
+  "- any dietary preferences for you or your guests.",
+].join(NL);
 
 function clarifyQuestion(missing: ("attendance" | "plus_ones")[] = ["attendance", "plus_ones"]) {
   const wantsAttendance = missing.includes("attendance");
   const wantsParty = missing.includes("plus_ones");
-  if (wantsAttendance && wantsParty)
-    return "are you joining us (yes or no), and how many people will come with you?";
-  if (wantsAttendance) return "are you joining us (yes or no)?";
-  return "how many people will come with you (0 if just you)?";
+  if (wantsAttendance && wantsParty) return "may we ask: will you be joining us (yes or no), and how many guests will accompany you?";
+  if (wantsAttendance) return "may we ask: will you be joining us (yes or no)?";
+  return "may we ask how many guests will accompany you (0 if it is just you)?";
 }
 
 export function render(kind: EmailKind, ctx: TemplateContext): RenderedEmail {
   const subject = subjectFor(kind, ctx);
-  const hello = ctx.guest ? `Dear ${ctx.guest.name || "guest"},\n\n` : "";
+  const hello = ctx.guest ? `Dear ${ctx.guest.name || "guest"},${NL}${NL}` : "";
   let body: string;
   switch (kind) {
     case "invite":
-      body = `${hello}You are warmly invited to ${ctx.event.name}. ${THREE_QUESTIONS}${FOOTER}`;
+      body = `${hello}It would be our pleasure to welcome you to ${ctx.event.name}.${NL}${NL}${THREE_QUESTIONS}${FOOTER}`;
       break;
     case "reminder_1":
     case "reminder_2":
-      body = `${hello}A gentle reminder about ${ctx.event.name}: we have not heard from you yet. ${THREE_QUESTIONS}${FOOTER}`;
+      body = `${hello}A gentle note about ${ctx.event.name}: we would love to know whether you will be joining us. A short reply is all we need.${NL}${NL}${THREE_QUESTIONS}${FOOTER}`;
       break;
     case "clarify":
-      body = `${hello}Thanks for your reply. To hold the right number of seats: ${clarifyQuestion(ctx.clarifyMissing)}${FOOTER}`;
+      body = `${hello}Thank you for your reply. So that we hold exactly the right places for you, ${clarifyQuestion(ctx.clarifyMissing)}${FOOTER}`;
       break;
     case "waitlist":
-      body = `${hello}Thank you for replying. ${ctx.event.name} is now full, so you are on the waitlist. You do not have a confirmed seat. If a seat opens up, the host will contact you directly.${FOOTER}`;
+      body = `${hello}Thank you for replying. ${ctx.event.name} is now fully committed, so we have placed you on our reserve list. You do not yet have a confirmed place. Should one become available, your host will contact you personally.${FOOTER}`;
       break;
     case "final_report":
-      body = `${ctx.reportText ?? ""}${HOST_FOOTER}`;
+      body = `Your function sheet is ready. Replies are now closed, and the confirmed covers are below, exactly as your caterer will need them. Please review it, then forward it when you are happy.${NL}${NL}${ctx.reportText ?? ""}${HOST_FOOTER}`;
       break;
     case "escalation": {
       const e = ctx.escalation!;
-      body = `VIP guest ${e.guest_id} (${e.name}) ${e.reason}. They have NOT been counted in the headcount.\n\nThis is your call: contact them directly if you want to hold a seat.${HOST_FOOTER}`;
+      body = `Requires your attention: ${e.name} (${e.guest_id}), one of your VIP guests, ${e.reason}. They have NOT been included in the covers.${NL}${NL}This is entirely your call. If you would like to hold a place, contact them directly and adjust the count with your caterer.${HOST_FOOTER}`;
       break;
     }
     case "invalid_upload":
-      body = `Your guest list for ${ctx.event.code} was not started, and no guest has been emailed. Please fix the following and upload again:\n\n${(ctx.validationErrors ?? []).map((e) => `- ${e}`).join("\n")}${HOST_FOOTER}`;
+      body = `Your guest list for ${ctx.event.code} has not been started, and no guest has been written to. Please correct the following and upload it again:${NL}${NL}${(ctx.validationErrors ?? []).map((e) => `- ${e}`).join(NL)}${HOST_FOOTER}`;
       break;
   }
   return { subject, text: body };

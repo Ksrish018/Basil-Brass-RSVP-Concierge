@@ -1,36 +1,25 @@
-// Auth: Supabase magic-link sessions. Routes receive "Authorization: Bearer <access token>".
-// Without Supabase configured (local dev), a single dev user is used.
-import { createClient } from "@supabase/supabase-js";
-import { config, hasSupabase } from "./config";
-import { HttpError } from "./engine/events";
+// Access: the app is deliberately fully open (product decision, 2026-11-29): no login page,
+// and anyone with the site URL can see and run every event, report and the Health page.
+// Every request acts as one shared "public" user with owner rights. The helpers keep their
+// shape so access control can be reintroduced later without touching the routes.
 import type { EventRow, User } from "./types";
 
-export const DEV_USER: User = { id: "dev-user", email: "dev@localhost", isOwner: true };
+export const PUBLIC_USER: User = { id: "public", email: "public@basil-brass", isOwner: true };
+/** Kept for older imports. */
+export const DEV_USER = PUBLIC_USER;
 
-export async function getUser(req: Request): Promise<User | null> {
-  if (!hasSupabase()) return DEV_USER;
-  const token = req.headers.get("authorization")?.replace(/^Bearer\s+/i, "");
-  if (!token || !config.supabaseAnonKey) return null;
-  const client = createClient(config.supabaseUrl!, config.supabaseAnonKey, { auth: { persistSession: false } });
-  const { data, error } = await client.auth.getUser(token);
-  if (error || !data.user?.email) return null;
-  const email = data.user.email.toLowerCase();
-  return { id: data.user.id, email, isOwner: config.ownerEmails.includes(email) };
+export async function getUser(_req: Request): Promise<User | null> {
+  return PUBLIC_USER;
 }
 
 export async function requireUser(req: Request): Promise<User> {
-  const u = await getUser(req);
-  if (!u) throw new HttpError(401, "Please sign in.");
-  return u;
+  return (await getUser(req))!;
 }
 
-export function requireOwner(u: User) {
-  if (!u.isOwner) throw new HttpError(403, "Only the agency owner can do this.");
+export function requireOwner(_u: User) {
+  // Open access: everyone may use owner pages (Health, Pause).
 }
 
-/** Hosts see only their own events; the owner sees all. Demo events are open by id. */
-export async function canAccessEvent(req: Request, event: EventRow): Promise<boolean> {
-  if (event.mode === "demo") return true;
-  const u = await getUser(req);
-  return !!u && (u.isOwner || u.id === event.created_by);
+export async function canAccessEvent(_req: Request, _event: EventRow): Promise<boolean> {
+  return true;
 }

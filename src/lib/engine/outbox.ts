@@ -127,33 +127,40 @@ export async function drainOutbox(eventId: string, store: Store = getStore(), li
   const priority: Record<string, number> = { escalation: 0, final_report: 1, invalid_upload: 1 };
   queued.sort((a, b) => (priority[a.kind] ?? 2) - (priority[b.kind] ?? 2) || a.created_at.localeCompare(b.created_at));
 
-  for (const msg of queued) {
-    const event = (await store.getEvent(eventId))!;
-    if (globalPause || event.paused) {
-      result.skippedPaused++;
-      continue;
-    }
-    if (!(await store.claimMessage(msg.id, ["queued"], "sending"))) continue;
+  // Read once per drain (the database is remote; per-message reads made sends slow).
+  const event = event0;
+  if (globalPause || event.paused) {
+    result.skippedPaused = queued.length;
+    return result;
+  }
+  const guestCount = (await store.listGuests(eventId)).length;
+  let sentSoFar = await store.countOutbound(eventId);
+  let ceilingHit = false;
+
+  const sendOne = async (msg: MessageRow) => {
+    if (ceilingHit) return;
+    if (!(await store.claimMessage(msg.id, ["queued"], "sending"))) return;
 
     // Email ceiling (5 × guests + 10): a hard stop, not an alert.
-    const guests = await store.listGuests(eventId);
-    if ((await store.countOutbound(eventId)) >= CAPS.emailCeiling(guests.length)) {
+    if (sentSoFar >= CAPS.emailCeiling(guestCount)) {
+      ceilingHit = true;
       await store.updateMessage(msg.id, { status: "queued" });
       await pauseEvent(event, "email ceiling reached", store);
       result.skippedPaused++;
-      break;
+      return;
     }
 
     const now = eventNow(event);
     let to: string;
     let rendered: { subject: string; text: string };
     if (msg.guest_id) {
-      const guest = guests.find((g) => g.guest_id === msg.guest_id) ?? null;
+      // Fresh read of this guest right before the provider call (PRD 8.2).
+      const guest = await store.getGuest(eventId, msg.guest_id);
       const block = guestSendBlock(msg.kind as GuestEmailKind, event, guest, now);
       if (block || !guest || msg.to_email !== guest.email) {
         await store.updateMessage(msg.id, { status: "blocked", block_reason: block ?? "address not on roster (R17)" });
         result.blocked++;
-        continue;
+        return;
       }
       to = guest.email;
       rendered = render(msg.kind as GuestEmailKind, {
@@ -165,7 +172,7 @@ export async function drainOutbox(eventId: string, store: Store = getStore(), li
       if (msg.to_email !== event.host_email) {
         await store.updateMessage(msg.id, { status: "blocked", block_reason: "not the event host (R17)" });
         result.blocked++;
-        continue;
+        return;
       }
       to = event.host_email;
       rendered = render(msg.kind as HostEmailKind, {
@@ -176,6 +183,7 @@ export async function drainOutbox(eventId: string, store: Store = getStore(), li
       });
     }
 
+    sentSoFar++;
     const res = await sendWithRetry(mailer, {
       to,
       subject: rendered.subject,
@@ -189,22 +197,39 @@ export async function drainOutbox(eventId: string, store: Store = getStore(), li
       result.sent++;
       if (event.mode === "live") await store.insertCost({ id: uid(), event_id: event.id, kind: "email", units: 1, cost_inr: EMAIL_COST_INR, at: sentAt });
       if (msg.kind === "reminder_1" || msg.kind === "reminder_2") {
-        const g = guests.find((x) => x.guest_id === msg.guest_id)!;
-        await store.updateGuest(eventId, g.guest_id, { reminders_sent: Math.min(2, g.reminders_sent + 1) });
+        const g = await store.getGuest(eventId, msg.guest_id!);
+        if (g) await store.updateGuest(eventId, g.guest_id, { reminders_sent: Math.min(2, g.reminders_sent + 1) });
       }
       if (msg.kind === "final_report") await store.updateEvent(eventId, { report_sent_at: sentAt, report_failed: false });
-    } else if (res.kind === "permanent" && msg.guest_id) {
-      // Bounce / invalid address: skip, mark undeliverable, list in report notes. No retry.
-      await store.updateMessage(msg.id, { status: "undeliverable", attempts: res.attempts, error: res.error });
-      await store.updateGuest(eventId, msg.guest_id, { undeliverable: true });
-      result.failed++;
     } else {
-      await store.updateMessage(msg.id, { status: "send_failed", attempts: res.attempts, error: res.error });
-      result.failed++;
-      // Final report failed after the cap: red banner with the report in the app.
-      if (msg.kind === "final_report") await store.updateEvent(eventId, { report_failed: true });
+      sentSoFar--;
+      if (res.kind === "permanent" && msg.guest_id) {
+        // Bounce / invalid address: skip, mark undeliverable, list in report notes. No retry.
+        await store.updateMessage(msg.id, { status: "undeliverable", attempts: res.attempts, error: res.error });
+        await store.updateGuest(eventId, msg.guest_id, { undeliverable: true });
+        result.failed++;
+      } else {
+        await store.updateMessage(msg.id, { status: "send_failed", attempts: res.attempts, error: res.error });
+        result.failed++;
+        // Final report failed after the cap: red banner with the report in the app.
+        if (msg.kind === "final_report") await store.updateEvent(eventId, { report_failed: true });
+      }
     }
-    if (minGapMs) await new Promise((r) => setTimeout(r, minGapMs));
+  };
+
+  // Host emails first, in order; then guests. Resend is paced at <= 8/s (sequential with a
+  // gap); the demo outbox has no provider, so guest letters go out a few at a time.
+  const hostMsgs = queued.filter((m) => !m.guest_id);
+  const guestMsgs = queued.filter((m) => m.guest_id);
+  for (const m of hostMsgs) await sendOne(m);
+  if (minGapMs) {
+    for (const m of guestMsgs) {
+      await sendOne(m);
+      await new Promise((r) => setTimeout(r, minGapMs));
+    }
+  } else {
+    const POOL = 6;
+    for (let i = 0; i < guestMsgs.length; i += POOL) await Promise.all(guestMsgs.slice(i, i + POOL).map(sendOne));
   }
   return result;
 }
