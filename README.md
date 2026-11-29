@@ -9,7 +9,7 @@ Turns one uploaded guest list into a reliable final headcount and dietary summar
 ```bash
 npm install
 npm run dev        # http://localhost:3000
-npm test           # 61 tests: rules, validation, parser, end-to-end engine
+npm test           # 64 tests: rules, validation, parser, end-to-end engine
 ```
 
 With no `.env.local`, the app runs on an **in-memory store** with the **rule-based parser** — enough to run the whole demo. Copy `.env.example` to `.env.local` to connect real services. `.env.local` is git-ignored; never commit keys.
@@ -25,7 +25,7 @@ A rule-driven state machine with exactly one AI step (reading a guest's reply). 
 | Seat allocation (6.3, R7–R8) | `src/lib/rules/allocate.ts` |
 | Reminder timing (6.2, R2) | `src/lib/rules/schedule.ts` |
 | Final report (6.4, R14–R15) | `src/lib/rules/report.ts` |
-| Reply parser: Portkey → Claude Haiku 5.5 → Gemini → rules (7.2) | `src/lib/parse/` |
+| Reply parser: Claude Haiku 5.5 → Gemini → rules, via Cloudflare AI Gateway when set (7.2) | `src/lib/parse/` |
 | Email templates + mailers (Resend / demo outbox) | `src/lib/email/` |
 | Outbox: enqueue → re-check send rule → send (8.2, R17) | `src/lib/engine/outbox.ts` |
 | Inbound: match → parse → decide | `src/lib/engine/inbound.ts` |
@@ -70,13 +70,14 @@ The template for hosts is served at `/BasilBrass_Input_Template.xlsx`.
 2. **Vercel**: import the GitHub repo, add every variable from `.env.example` in Project → Settings → Environment Variables. The in-memory store does **not** work on Vercel (many short-lived instances), so Supabase is required there, even for the demo.
 3. **Scheduler**: Vercel Hobby cron runs only daily, so the per-minute tick comes from Supabase. Uncomment and run the `cron.schedule(...)` block at the bottom of the migration with your Vercel URL and `CRON_SECRET`.
 4. **Resend**: verify the sending domain, set the inbound webhook to `https://<your-app>/api/inbound`, copy the signing secret to `RESEND_WEBHOOK_SECRET`. A paid plan is needed for live events (free tier caps at 100/day, inbound counted).
-5. **Portkey** (optional but recommended for live): create a config with Claude Haiku 5.5 as primary, Gemini Flash as fallback, retries, and a budget limit; put its id in `PORTKEY_CONFIG_ID`.
-6. Check `https://<your-app>/api/health?deep=1`.
+5. **Cloudflare AI Gateway** (replaces Portkey, which would not load): create a gateway, put the account and gateway IDs in `CF_AIG_ACCOUNT_ID` / `CF_AIG_GATEWAY_ID`, and a run-only gateway token in `CF_AIG_TOKEN` (gateways are authenticated by default). Provider keys stay in this app; the gateway adds logging, caching and retries. The daily budget cap is enforced in code (`DAILY_LLM_BUDGET_INR`).
+6. **Langfuse**: create a project and put its keys in `LANGFUSE_PUBLIC_KEY` / `LANGFUSE_SECRET_KEY`. Traces go to the OpenTelemetry endpoint (`/api/public/otel/v1/traces`); the old ingestion API was shut down on 2026-11-16.
+7. Check `https://<your-app>/api/health?deep=1`.
 
 ## Things to verify at setup (from the PRD's "re-check at setup" notes)
 
 - Resend inbound: the body-fetch endpoint (`GET /emails/receiving/:id`) and webhook field names are read defensively in `src/lib/email/inbound.ts`; confirm against current docs.
-- Portkey: the Anthropic SDK is pointed at `https://api.portkey.ai` with `x-portkey-*` headers; confirm the base URL and that structured output passes through the gateway.
+- Gemini model ids get retired for new accounts (2.5 Flash already is); set `GEMINI_MODEL` if 3.8 Flash goes the same way.
 - Rate cards in `src/lib/parse/llm.ts` and the per-email cost in `src/lib/engine/outbox.ts` are approximate.
 
 ## Deliberate choices beyond the PRD text

@@ -1,6 +1,6 @@
 // GET [?deep=1]: service health for checkpoint C2 (database, email, model, gateway, tracing).
 // Reports configured/reachable only; never returns key values.
-import { config, hasLangfuse, hasModel, hasResend, hasSupabase } from "@/lib/config";
+import { config, gatewayBase, hasGateway, hasLangfuse, hasModel, hasResend, hasSupabase } from "@/lib/config";
 import { route } from "@/lib/http";
 import { parserRoute } from "@/lib/parse/llm";
 import { getStore } from "@/lib/store";
@@ -42,7 +42,16 @@ export const GET = route(async (req) => {
         ? await probe("https://api.anthropic.com/v1/models", { headers: { "x-api-key": config.anthropicApiKey, "anthropic-version": "2023-06-01" } })
         : "configured",
   };
-  const gateway = { configured: !!config.portkeyApiKey, config_id: !!config.portkeyConfigId, status: config.portkeyApiKey ? "configured" : "not configured" };
+  const gateway = {
+    provider: "cloudflare-ai-gateway",
+    configured: hasGateway(),
+    authenticated: !!config.cfAigToken,
+    status: !hasGateway()
+      ? "not configured"
+      : deep && config.geminiApiKey
+        ? await probe(`${gatewayBase("google-ai-studio")}/v1beta/models?pageSize=1`, { headers: { "x-goog-api-key": config.geminiApiKey, ...(config.cfAigToken ? { "cf-aig-authorization": `Bearer ${config.cfAigToken}` } : {}) } })
+        : "configured",
+  };
   const tracing = {
     configured: hasLangfuse(),
     status: !hasLangfuse() ? "not configured" : deep ? await probe(`${config.langfuseHost.replace(/\/$/, "")}/api/public/health`) : "configured",

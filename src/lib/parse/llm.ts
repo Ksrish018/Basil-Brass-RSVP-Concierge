@@ -1,10 +1,11 @@
 // parse_reply(text): the system's one AI step (PRD 7.2, tool table 8.1).
-// Route: Portkey gateway (retries + Gemini fallback + budget, configured in Portkey)
-//   -> else direct Claude, then direct Gemini -> else rule-based parser (demo banner).
+// Route: Claude (if a key is set), then Gemini as fallback -> else rule-based parser (demo
+// banner). When Cloudflare AI Gateway is configured, both providers are called through it
+// (logging, caching, retries); the daily budget cap is enforced in code (engine/inbound.ts).
 // Input sent: stripped reply text + event name only. No names, emails, VIP flags.
 import Anthropic from "@anthropic-ai/sdk";
 import { zodOutputFormat } from "@anthropic-ai/sdk/helpers/zod";
-import { config, FALLBACK_MODEL, PARSER_MODEL, PROMPT_VERSION } from "../config";
+import { config, FALLBACK_MODEL, gatewayBase, gatewayHeaders, PARSER_MODEL, PROMPT_VERSION } from "../config";
 import { trace } from "../tracing";
 import type { ParsedReply } from "../types";
 import { ruleParse } from "./ruleParser";
@@ -18,10 +19,9 @@ const RATES: Record<string, { in: number; out: number }> = {
   rules: { in: 0, out: 0 },
 };
 
-export type ParserRoute = "portkey" | "anthropic" | "gemini" | "rules";
+export type ParserRoute = "anthropic" | "gemini" | "rules";
 
 export function parserRoute(): ParserRoute {
-  if (config.portkeyApiKey) return "portkey";
   if (config.anthropicApiKey) return "anthropic";
   if (config.geminiApiKey) return "gemini";
   return "rules";
@@ -44,20 +44,13 @@ class TransientModelError extends Error {}
 let anthropicClient: Anthropic | null = null;
 function claude(): Anthropic {
   if (anthropicClient) return anthropicClient;
-  if (config.portkeyApiKey) {
-    // Portkey's gateway speaks the Anthropic Messages API; provider keys live in Portkey's vault.
-    anthropicClient = new Anthropic({
-      apiKey: config.anthropicApiKey ?? "portkey-vault",
-      baseURL: "https://api.portkey.ai",
-      defaultHeaders: {
-        "x-portkey-api-key": config.portkeyApiKey,
-        ...(config.portkeyConfigId ? { "x-portkey-config": config.portkeyConfigId } : {}),
-      },
-      maxRetries: 0, // Portkey config owns retries
-    });
-  } else {
-    anthropicClient = new Anthropic({ apiKey: config.anthropicApiKey, maxRetries: 2, timeout: 20_000 });
-  }
+  const base = gatewayBase("anthropic");
+  anthropicClient = new Anthropic({
+    apiKey: config.anthropicApiKey,
+    ...(base ? { baseURL: base, defaultHeaders: gatewayHeaders() } : {}),
+    maxRetries: base ? 0 : 2, // the gateway retries when it is in front
+    timeout: 20_000,
+  });
   return anthropicClient;
 }
 
@@ -126,10 +119,10 @@ async function callGemini(eventName: string, text: string) {
   let res: Response;
   try {
     res = await fetch(
-      `https://generativelanguage.googleapis.com/v1beta/models/${FALLBACK_MODEL}:generateContent`,
+      `${gatewayBase("google-ai-studio") ?? "https://generativelanguage.googleapis.com"}/v1beta/models/${FALLBACK_MODEL}:generateContent`,
       {
         method: "POST",
-        headers: { "Content-Type": "application/json", "x-goog-api-key": config.geminiApiKey! },
+        headers: { "Content-Type": "application/json", "x-goog-api-key": config.geminiApiKey!, ...gatewayHeaders() },
         body: JSON.stringify({
           systemInstruction: { parts: [{ text: SYSTEM_PROMPT }] },
           contents: [{ role: "user", parts: [{ text: userPrompt(eventName, text) }] }],
@@ -170,8 +163,6 @@ type Call = (eventName: string, text: string) => Promise<{
 
 function callChain(): Call[] {
   switch (parserRoute()) {
-    case "portkey":
-      return [callClaude];
     case "anthropic":
       return config.geminiApiKey ? [callClaude, callGemini] : [callClaude];
     case "gemini":

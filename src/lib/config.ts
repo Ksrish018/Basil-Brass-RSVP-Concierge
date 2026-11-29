@@ -18,8 +18,11 @@ export const config = {
   /** Where guest replies go (e.g. rsvp@<id>.resend.app without a custom domain). */
   emailReplyTo: env("EMAIL_REPLY_TO"),
 
-  portkeyApiKey: env("PORTKEY_API_KEY"),
-  portkeyConfigId: env("PORTKEY_CONFIG_ID"),
+  // Cloudflare AI Gateway (replaces Portkey): logging, caching, retries in front of the model.
+  cfAigAccountId: env("CF_AIG_ACCOUNT_ID"),
+  cfAigGatewayId: env("CF_AIG_GATEWAY_ID"),
+  /** Only needed if the gateway has "Authenticated Gateway" turned on. */
+  cfAigToken: env("CF_AIG_TOKEN"),
   anthropicApiKey: env("ANTHROPIC_API_KEY"),
   geminiApiKey: env("GEMINI_API_KEY"),
 
@@ -38,7 +41,25 @@ export const config = {
 export const hasSupabase = () => !!(config.supabaseUrl && config.supabaseServiceKey);
 export const hasResend = () => !!(config.resendApiKey && config.emailFrom);
 export const hasModel = () =>
-  !!(config.portkeyApiKey || config.anthropicApiKey || config.geminiApiKey);
+  !!(config.anthropicApiKey || config.geminiApiKey);
+export const hasGateway = () => !!(config.cfAigAccountId && config.cfAigGatewayId);
+
+/** Base URL for a provider through Cloudflare AI Gateway, or null to call the provider directly. */
+export function gatewayBase(provider: "anthropic" | "google-ai-studio"): string | null {
+  if (!hasGateway()) return null;
+  return `https://gateway.ai.cloudflare.com/v1/${config.cfAigAccountId}/${config.cfAigGatewayId}/${provider}`;
+}
+
+/** Headers that ask the gateway to retry transient failures and that authenticate to it. */
+export function gatewayHeaders(): Record<string, string> {
+  if (!hasGateway()) return {};
+  return {
+    "cf-aig-max-attempts": "3",
+    "cf-aig-retry-delay": "1000",
+    "cf-aig-backoff": "exponential",
+    ...(config.cfAigToken ? { "cf-aig-authorization": `Bearer ${config.cfAigToken}` } : {}),
+  };
+}
 export const hasLangfuse = () => !!(config.langfusePublicKey && config.langfuseSecretKey);
 
 /** Hard caps (PRD 11 Q4). */
