@@ -57,7 +57,11 @@ export function checkModelOutput(out: ModelOutput, strippedText: string): CheckR
       return { ok: false, reason: `evidence for ${field} not found verbatim in reply` };
   }
   if (out.opt_out === "yes" && !out.evidence.opt_out) return { ok: false, reason: "opt_out without evidence" };
-  if (out.attendance !== "unclear" && !out.evidence.attendance)
+  const optedOut = out.opt_out === "yes";
+  // An evidenced opt-out short-circuits everything (R3), so a guessed attendance alongside it
+  // must not invalidate the parse; it is ignored instead.
+  if (optedOut && out.attendance !== "unclear" && !out.evidence.attendance) out = { ...out, attendance: "unclear" };
+  if (!optedOut && out.attendance !== "unclear" && !out.evidence.attendance)
     return { ok: false, reason: "attendance without evidence" };
   if (out.plus_ones !== null && out.plus_ones < 0) return { ok: false, reason: "negative plus_ones" };
   if (out.plus_ones !== null && out.plus_ones > 0 && !out.evidence.plus_ones)

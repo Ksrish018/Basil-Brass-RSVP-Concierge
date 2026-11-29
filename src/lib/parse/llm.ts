@@ -126,7 +126,8 @@ async function callGemini(eventName: string, text: string) {
         body: JSON.stringify({
           systemInstruction: { parts: [{ text: SYSTEM_PROMPT }] },
           contents: [{ role: "user", parts: [{ text: userPrompt(eventName, text) }] }],
-          generationConfig: { responseMimeType: "application/json", responseSchema: GEMINI_SCHEMA },
+          // Low thinking: same answers on the eval replies at about half the latency.
+          generationConfig: { responseMimeType: "application/json", responseSchema: GEMINI_SCHEMA, thinkingConfig: { thinkingLevel: "low" } },
         }),
         signal: AbortSignal.timeout(20_000),
       },

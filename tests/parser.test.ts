@@ -68,6 +68,14 @@ describe("code-side checks reject untrustworthy parses", () => {
   it("opt-out needs a phrase", () => {
     expect(checkModelOutput({ ...base, opt_out: "yes" }, "yes").ok).toBe(false);
   });
+  it("an evidenced opt-out is kept even if the model guessed attendance without a phrase (Critical)", () => {
+    const r = checkModelOutput(
+      { ...base, opt_out: "yes", attendance: "no", plus_ones: 0, evidence: { attendance: "", plus_ones: "", dietary: "", opt_out: "stop emailing me" } },
+      "Please stop emailing me",
+    );
+    expect(r.ok).toBe(true);
+    if (r.ok) expect(r.parsed.opt_out).toBe("yes");
+  });
 });
 
 describe("send less: quoted history is stripped", () => {
