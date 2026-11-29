@@ -56,5 +56,6 @@ export const CAPS = {
 };
 
 export const PARSER_MODEL = "claude-haiku-5-5";
-export const FALLBACK_MODEL = "gemini-2.5-flash";
+// Google retires Gemini model ids for new accounts; override with GEMINI_MODEL when that happens.
+export const FALLBACK_MODEL = process.env.GEMINI_MODEL?.trim() || "gemini-3.8-flash";
 export const PROMPT_VERSION = "parse-v1";

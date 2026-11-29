@@ -176,6 +176,14 @@ create policy host_reads_own_state_events on state_events for select to authenti
 -- No client policies on messages, parses, corrections, cost_log, uploads, app_settings:
 -- server only.
 
+-- Table privileges. Newer Supabase projects do not auto-grant tables created in the SQL
+-- editor to the API roles, so grant explicitly: full access for the server (service role),
+-- read-only for signed-in hosts on the tables their RLS policies cover.
+grant usage on schema public to service_role, authenticated;
+grant all on all tables in schema public to service_role;
+alter default privileges in schema public grant all on tables to service_role;
+grant select on events, guests, state_events to authenticated;
+
 -- Scheduler (PRD 9.1): pg_cron every minute calls /api/tick through pg_net.
 -- Enable the pg_cron and pg_net extensions in the dashboard first, then run this once,
 -- replacing the URL and secret (store the secret in Vault in production):
