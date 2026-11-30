@@ -1,5 +1,6 @@
 "use client";
 import { useRef, useState } from "react";
+import { EventBanner } from "@/components/EventBanner";
 import { Review } from "@/components/Review";
 import { api, ApiError, type UploadResult } from "@/lib/client/api";
 
@@ -29,8 +30,10 @@ export default function NewEvent() {
 
   return (
     <main className="page page-narrow">
-      <p className="eyebrow">New event</p>
-      <h1>Share your guest list</h1>
+      <EventBanner id="new-event" name="Garden offsite" status="draft" fill={0} tall>
+        <p className="eyebrow">New event</p>
+        <h1 style={{ margin: 0 }}>Share your guest list</h1>
+      </EventBanner>
       <p className="lead">We'll check every line and show you exactly what happens next. Nothing is sent until you say so.</p>
 
       {!result && (

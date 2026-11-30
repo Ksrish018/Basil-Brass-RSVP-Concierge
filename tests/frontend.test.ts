@@ -55,3 +55,29 @@ describe("letter-style emails keep every rule", () => {
     expect(r.text).toContain("G001 | ATTENDING | 2");
   });
 });
+
+import { existsSync } from "node:fs";
+import { eventPhoto, heroSequence, PHOTOS } from "@/lib/client/images";
+
+describe("event photography (PRD 10.3)", () => {
+  it("picks photos by event type", () => {
+    expect(eventPhoto("Annual Awards Gala").src).toMatch(/gala|venue-hall/);
+    expect(eventPhoto("Leadership Offsite").src).toMatch(/garden|resort/);
+    expect(eventPhoto("Product Launch 2027").src).toMatch(/venue-hall|gala/);
+    expect(eventPhoto("Annual Client Dinner").src).toMatch(/dinner|candle|candelabra/);
+    expect(eventPhoto("Shaniwar Wada heritage walk").src).toContain("heritage");
+    expect(eventPhoto("Team catch-up").src).toContain("botanical");
+  });
+  it("is stable for the same event", () => {
+    expect(eventPhoto("Annual Client Dinner", "abc").src).toBe(eventPhoto("Annual Client Dinner", "abc").src);
+  });
+  it("opens the hero on the photo for the hour", () => {
+    expect(heroSequence(8)[0]).toBe(PHOTOS.heroMorning);
+    expect(heroSequence(19)[0]).toBe(PHOTOS.heroEvening);
+    expect(heroSequence(23)[0]).toBe(PHOTOS.heroNight);
+    expect(heroSequence(2)).toHaveLength(3);
+  });
+  it("every photo file exists in public/images", () => {
+    for (const p of Object.values(PHOTOS)) expect(existsSync(`public${p.src}`), p.src).toBe(true);
+  });
+});

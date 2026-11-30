@@ -1,5 +1,6 @@
 "use client";
 import { useState } from "react";
+import { EventBanner } from "@/components/EventBanner";
 import { Review } from "@/components/Review";
 import { api, ApiError, type UploadResult } from "@/lib/client/api";
 
@@ -22,8 +23,10 @@ export default function Demo() {
 
   return (
     <main className="page page-narrow">
-      <p className="eyebrow">Demo</p>
-      <h1>A dinner for twelve, in three minutes</h1>
+      <EventBanner id="demo" name="Demo dinner" status="draft" fill={0} tall>
+        <p className="eyebrow">Demo</p>
+        <h1 style={{ margin: 0 }}>A dinner for twelve, in three minutes</h1>
+      </EventBanner>
       <p className="lead">
         Twelve sample guests, three of them VIPs, and fourteen covers, so someone will land on the reserve list. Reply as any guest and watch the concierge read it. No real email is ever sent.
       </p>

@@ -1,6 +1,7 @@
 "use client";
 import Link from "next/link";
 import { useEffect, useState } from "react";
+import { EventBanner } from "@/components/EventBanner";
 import { Loading, Pill } from "@/components/ui";
 import { api, type EventSummary } from "@/lib/client/api";
 import { fmtTime, type Tone } from "@/lib/client/describe";
@@ -50,22 +51,26 @@ export default function Events() {
             const s = STATUS[e.status];
             const pct = Math.min(100, Math.round((e.seats / Math.max(1, e.capacity)) * 100));
             return (
-              <Link key={e.id} href={e.status === "closed" ? `/events/${e.id}/sheet` : `/events/${e.id}`} className="card fade-in" style={{ textDecoration: "none", display: "block" }}>
-                <div className="row between" style={{ alignItems: "flex-start" }}>
-                  <div>
-                    <p className="eyebrow" style={{ marginBottom: 2 }}>{e.code}</p>
-                    <h2 className="h3" style={{ margin: 0 }}>{e.name}</h2>
+              <Link key={e.id} href={e.status === "closed" ? `/events/${e.id}/sheet` : `/events/${e.id}`} className="card event-card fade-in" style={{ textDecoration: "none", display: "block" }}>
+                <EventBanner id={e.id} name={e.name} status={e.status} fill={e.seats / Math.max(1, e.capacity)}>
+                  <div className="row between" style={{ alignItems: "flex-end" }}>
+                    <div>
+                      <p className="eyebrow" style={{ marginBottom: 2 }}>{e.code}</p>
+                      <h2 className="h3" style={{ margin: 0 }}>{e.name}</h2>
+                    </div>
+                    <Pill tone={s.tone}>{s.label}</Pill>
                   </div>
-                  <Pill tone={s.tone}>{s.label}</Pill>
-                </div>
-                <div className="row" style={{ alignItems: "baseline", gap: 8, margin: "16px 0 8px" }}>
-                  <span className="num" style={{ fontSize: 40, color: "var(--basil)" }}>{e.seats}</span>
-                  <span className="muted small">of {e.capacity} covers · {e.replied} of {e.guests} replied</span>
-                </div>
-                <div className="bar" aria-hidden="true"><span style={{ width: `${pct}%` }} /></div>
-                <div className="row between small" style={{ marginTop: 10 }}>
-                  <span className="muted">{e.status === "running" && e.close_at ? `Closes at ${fmtTime(e.close_at)}` : e.status === "closed" ? "Function sheet ready" : ""}</span>
-                  {(e.escalations > 0 || e.flagged > 0) && <span style={{ color: "var(--champagne-ink)", fontWeight: 600 }}>Needs your attention</span>}
+                </EventBanner>
+                <div className="event-card-body">
+                  <div className="row" style={{ alignItems: "baseline", gap: 8, margin: "0 0 8px" }}>
+                    <span className="num" style={{ fontSize: 40, color: "var(--basil)" }}>{e.seats}</span>
+                    <span className="muted small">of {e.capacity} covers · {e.replied} of {e.guests} replied</span>
+                  </div>
+                  <div className="bar" aria-hidden="true"><span style={{ width: `${pct}%` }} /></div>
+                  <div className="row between small" style={{ marginTop: 10 }}>
+                    <span className="muted">{e.status === "running" && e.close_at ? <><span className="live-dot" />Replies open · closes at {fmtTime(e.close_at)}</> : e.status === "closed" ? "Function sheet ready" : ""}</span>
+                    {(e.escalations > 0 || e.flagged > 0) && <span style={{ color: "var(--champagne-ink)", fontWeight: 600 }}>Needs your attention</span>}
+                  </div>
                 </div>
               </Link>
             );

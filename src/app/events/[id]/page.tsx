@@ -3,6 +3,7 @@ import Link from "next/link";
 import { useParams, useRouter } from "next/navigation";
 import { useCallback, useEffect, useState } from "react";
 import { DemoDock } from "@/components/DemoDock";
+import { EventBanner } from "@/components/EventBanner";
 import { GuestList } from "@/components/GuestList";
 import { Replies } from "@/components/Replies";
 import { Timeline } from "@/components/Timeline";
@@ -46,21 +47,23 @@ export default function EveningAtAGlance() {
 
   return (
     <main className="page">
-      <div className="row between wrap" style={{ alignItems: "flex-end", marginBottom: 18 }}>
-        <div>
-          <p className="eyebrow">{closed ? "The evening, sealed" : "The evening at a glance"} · {e.code}{e.mode === "demo" ? " · Demo" : ""}</p>
-          <h1 style={{ margin: 0 }}>{e.name}</h1>
-          <p className="muted" style={{ margin: "6px 0 0" }}>
-            {running && e.close_at && `Replies close at ${fmtTime(e.close_at)} · ${fmtCountdown(v.timeline.seconds_to_close)}`}
-            {closed && e.closed_at && `Sealed at ${fmtTime(e.closed_at)}`}
-            {e.status === "cancelled" && "Cancelled"}
-          </p>
+      <EventBanner id={e.id} name={e.name} status={e.status} fill={covers / Math.max(1, e.venue_capacity)} tall>
+        <div className="row between wrap" style={{ alignItems: "flex-end" }}>
+          <div>
+            <p className="eyebrow">{closed ? "The evening, sealed" : "The evening at a glance"} · {e.code}{e.mode === "demo" ? " · Demo" : ""}</p>
+            <h1 style={{ margin: 0 }}>{e.name}</h1>
+            <p className="muted" style={{ margin: "6px 0 0" }}>
+              {running && e.close_at && <><span className="live-dot" />Replies close at {fmtTime(e.close_at)} · {fmtCountdown(v.timeline.seconds_to_close)}</>}
+              {closed && e.closed_at && `Sealed at ${fmtTime(e.closed_at)}`}
+              {e.status === "cancelled" && "Cancelled"}
+            </p>
+          </div>
+          <div className="row wrap no-print">
+            {closed && <Link href={`/events/${id}/sheet`} className="btn btn-primary" style={{ background: "#fff", color: "#1d1d1f" }}>View function sheet</Link>}
+            {running && e.mode === "live" && <button type="button" className="btn btn-secondary btn-sm" style={{ background: "rgba(255,255,255,.18)", color: "#fff" }} onClick={() => setCancelOpen(true)}>Cancel event</button>}
+          </div>
         </div>
-        <div className="row wrap no-print">
-          {closed && <Link href={`/events/${id}/sheet`} className="btn btn-primary">View function sheet</Link>}
-          {running && e.mode === "live" && <button type="button" className="btn btn-ghost" onClick={() => setCancelOpen(true)}>Cancel event</button>}
-        </div>
-      </div>
+      </EventBanner>
 
       {v.parser.banner && <div className="banner banner-info">{v.parser.banner}</div>}
       {e.mode === "demo" && <DemoDock view={v} onChanged={load} onReset={() => router.push("/demo")} />}

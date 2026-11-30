@@ -1,5 +1,5 @@
 "use client";
-import { useState } from "react";
+import { useEffect, useRef, useState } from "react";
 import { api, type Activity, type ViewGuest } from "@/lib/client/api";
 import { ago, describeGuest, KITCHEN_LABELS } from "@/lib/client/describe";
 import { Pill } from "./ui";
@@ -20,6 +20,13 @@ const STATUS_NOTE: Record<string, string> = {
 export function Replies({ activity, guests, now, closed, onChanged }: { activity: Activity[]; guests: ViewGuest[]; now: string; closed: boolean; onChanged: () => void }) {
   const replies = activity.filter((a): a is Reply => a.type === "reply").slice(0, 12);
   const byId = new Map(guests.map((g) => [g.guest_id, g]));
+  // Replies that arrive while the page is open get a brief highlight; the first load doesn't.
+  const seen = useRef<Set<string> | null>(null);
+  const keyOf = (r: Reply) => `${r.at}|${r.guest_id}`;
+  const fresh = seen.current ? new Set(replies.map(keyOf).filter((k) => !seen.current!.has(k))) : new Set<string>();
+  useEffect(() => {
+    seen.current = new Set([...(seen.current ?? []), ...replies.map(keyOf)]);
+  });
   if (!replies.length)
     return (
       <div className="card">
@@ -35,7 +42,7 @@ export function Replies({ activity, guests, now, closed, onChanged }: { activity
           const g = r.guest_id ? byId.get(r.guest_id) : undefined;
           const d = g ? describeGuest(g, closed) : null;
           return (
-            <li key={`${r.at}-${i}`}>
+            <li key={`${r.at}-${i}`} className={fresh.has(keyOf(r)) ? "new-reply" : undefined}>
               <div className="row between" style={{ alignItems: "flex-start" }}>
                 <div style={{ minWidth: 0 }}>
                   <span className="person">{g?.name ?? "Unknown sender"}</span> <span className="faint small">{ago(r.at, now)}</span>

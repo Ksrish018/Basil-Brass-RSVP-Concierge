@@ -2,7 +2,9 @@
 import Link from "next/link";
 import { useParams } from "next/navigation";
 import { useCallback, useEffect, useState } from "react";
+import { Photo } from "@/components/Photo";
 import { CopyButton, Loading } from "@/components/ui";
+import { PHOTOS } from "@/lib/client/images";
 import { api, type EventView } from "@/lib/client/api";
 import { fmtTime, KITCHEN_LABELS, totalCovers } from "@/lib/client/describe";
 import type { DietaryCategory } from "@/lib/types";
@@ -62,6 +64,7 @@ export default function FunctionSheet() {
       )}
 
       <div className="card fsheet fade-in">
+        <div className="sheet-photo no-print"><Photo photo={PHOTOS.plated} /></div>
         <p className="eyebrow">Function sheet</p>
         <h1 className="h2" style={{ marginBottom: 2 }}>{e.name}</h1>
         <p className="muted small" style={{ margin: 0 }}>{e.code} · Sealed{e.closed_at ? ` at ${fmtTime(e.closed_at)}` : ""}</p>
