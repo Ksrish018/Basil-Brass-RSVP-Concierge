@@ -130,6 +130,38 @@ describe("guest email loop", () => {
     expect((await env.store.getEvent(id))!.report_text).toContain("G001 | ATTENDING | 3");
   });
 
+  it("reply back: a clear yes gets a confirmation with party size and kitchen notes", async () => {
+    await startLive({ guests: [guestRow(1)] });
+    await reply(1, "Yes, coming with my wife, both vegetarian");
+    const conf = sentTo(1).filter((m) => m.subject.startsWith("[EV-01] Thank you: your reply"));
+    expect(conf).toHaveLength(1);
+    expect(conf[0].text).toContain("Dear Guest 1");
+    expect(conf[0].text).toContain("you and 1 guest (2 in all)");
+    expect(conf[0].text).toContain("vegetarian");
+  });
+
+  it("reply back: an updated yes is confirmed again, and no reminders follow", async () => {
+    await startLive({ guests: [guestRow(1)] });
+    await reply(1, "Yes, just me");
+    env.advanceMin(3);
+    await reply(1, "Update: yes, +2 now");
+    await runToClose(46);
+    const conf = sentTo(1).filter((m) => m.subject.includes("your reply"));
+    expect(conf).toHaveLength(2);
+    expect(conf[1].text).toContain("you and 2 guests (3 in all)");
+    expect(sentTo(1).filter((m) => m.subject.includes("Reminder"))).toHaveLength(0);
+  });
+
+  it("reply back: a decliner gets exactly one thank-you and nothing after (R3)", async () => {
+    await startLive({ guests: [guestRow(1)] });
+    await reply(1, "Can't make it, sorry");
+    await runToClose(46);
+    const after = sentTo(1).slice(1); // after the invite
+    expect(after).toHaveLength(1);
+    expect(after[0].subject).toBe("[EV-01] Thank you for letting us know");
+    expect(after[0].text).toContain("will not write to you again");
+  });
+
   it("R12: a reply after close is logged, not acted on, and counted", async () => {
     const id = await startLive({ guests: [guestRow(1)] });
     await runToClose(46);

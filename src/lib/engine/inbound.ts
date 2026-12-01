@@ -247,6 +247,13 @@ export async function applyDecision(
       const fresh = (await store.getGuest(event.id, guest.guest_id))!;
       await enqueueGuestEmail(event, fresh, "clarify", { missing: d.clarifyMissing }, store);
       await drainOutbox(event.id, store);
+    } else if (!opts.fromHost && (d.toState === "ACCEPTED" || d.toState === "DECLINED")) {
+      // Reply back (R18): acknowledge a clear answer. A confirmation per reply (so an updated
+      // answer is re-confirmed); a decliner gets exactly one thank-you and nothing after it.
+      const fresh = (await store.getGuest(event.id, guest.guest_id))!;
+      if (d.toState === "ACCEPTED") await enqueueGuestEmail(event, fresh, "confirmed", { key: opts.messageId ?? uid() }, store);
+      else await enqueueGuestEmail(event, fresh, "declined_ack", null, store);
+      await drainOutbox(event.id, store);
     }
     return reason;
   }

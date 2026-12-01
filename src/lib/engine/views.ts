@@ -134,7 +134,7 @@ export async function metrics(store: Store = getStore()) {
     const se = await store.listStateEvents(e.id);
     for (const g of guests) {
       const final = se.find((s) => s.guest_id === g.guest_id && (s.to_state === "DECLINED" || s.to_state === "OPTED_OUT"));
-      if (final && msgs.some((m) => m.guest_id === g.guest_id && m.kind !== "waitlist" && (m.sent_at ?? "") > final.at)) suppressionBreaches++;
+      if (final && msgs.some((m) => m.guest_id === g.guest_id && m.kind !== "waitlist" && m.kind !== "declined_ack" && (m.sent_at ?? "") > final.at)) suppressionBreaches++;
     }
     const seated = guests.reduce((n, g) => n + (g.final_status === "ATTENDING" ? g.final_count ?? 0 : 0), 0);
     if (seated > e.venue_capacity) capacityBreaches++;

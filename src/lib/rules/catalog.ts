@@ -2,7 +2,7 @@
 export const RULES = [
   { id: "R1", text: "Every guest gets one initial email asking: coming or not, bringing anyone (how many), dietary needs." },
   { id: "R2", text: "A guest with no reply gets a reminder after the reminder gap, and again after another gap; never more than 2 reminders; none at or after window close." },
-  { id: "R3", text: "A declined guest is never emailed again, nor is anyone who asks to be left alone (opt-out). Opt-out is reported as DECLINED | 0." },
+  { id: "R3", text: "A declined guest gets one thank-you for their reply and is never emailed again after it; nor is anyone who asks to be left alone (opt-out). Opt-out is reported as DECLINED | 0." },
   { id: "R4", text: "An unclear reply (including \"maybe\") gets exactly one clarifying email. It does not count toward the 2 reminders, and nothing follows it." },
   { id: "R5", text: "Still unclear after clarification, or no answer by close: counted as not attending and reported NO_REPLY | 0." },
   { id: "R6", text: "A \"yes\" that mentions no companions means 0 plus-ones. A vague companion (\"might bring someone\") makes the reply unclear." },
@@ -12,7 +12,7 @@ export const RULES = [
   { id: "R10", text: "A VIP with no reply at close (or unclear after clarification) is not counted and triggers a separate escalation email to the host at once." },
   { id: "R11", text: "An accepted guest may change their answer until close; the latest clear reply wins. Declined and opted-out are final: later replies are logged and shown in the report notes." },
   { id: "R12", text: "Replies arriving after close are logged and not acted on; no email is sent." },
-  { id: "R13", text: "Attending guests get no confirmation email." },
+  { id: "R13", text: "Every clear reply gets a reply back: an attending guest a confirmation of their places and kitchen notes (again if they change their answer), a decliner a single thank-you. An opt-out gets nothing." },
   { id: "R14", text: "Dietary counts are per person, attending parties only, plus-ones included: vegetarian, vegan, Jain, gluten-free, nut allergy, other." },
   { id: "R15", text: "Every subject starts with the event ID in brackets, for example [EV-01] Final headcount." },
   { id: "R16", text: "A reply from an address not on the roster is logged as unmatched, never guessed onto a guest, and counted in the report notes." },

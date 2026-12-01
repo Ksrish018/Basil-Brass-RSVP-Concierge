@@ -14,7 +14,7 @@ export type FinalStatus = "ATTENDING" | "DECLINED" | "WAITLISTED" | "NO_REPLY";
 export type EventStatus = "draft" | "running" | "closing" | "closed" | "cancelled";
 export type EventMode = "live" | "demo";
 
-export type GuestEmailKind = "invite" | "reminder_1" | "reminder_2" | "clarify" | "waitlist";
+export type GuestEmailKind = "invite" | "reminder_1" | "reminder_2" | "clarify" | "waitlist" | "confirmed" | "declined_ack";
 export type HostEmailKind = "final_report" | "escalation" | "invalid_upload";
 export type EmailKind = GuestEmailKind | HostEmailKind;
 

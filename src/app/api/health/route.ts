@@ -1,6 +1,7 @@
 // GET [?deep=1]: service health for checkpoint C2 (database, email, model, gateway, tracing).
 // Reports configured/reachable only; never returns key values.
-import { config, gatewayBase, hasGateway, hasLangfuse, hasModel, hasResend, hasSupabase } from "@/lib/config";
+import { config, gatewayBase, hasGateway, hasLangfuse, hasModel, hasResend, hasSmtp, hasSupabase } from "@/lib/config";
+import { smtpMailer } from "@/lib/email/mailer";
 import { route } from "@/lib/http";
 import { parserRoute } from "@/lib/parse/llm";
 import { getStore } from "@/lib/store";
@@ -23,11 +24,14 @@ export const GET = route(async (req) => {
   const dbOk = await store.ping().catch(() => false);
   const database = { store: store.kind, configured: hasSupabase(), status: dbOk ? "ok" : "error" };
   const email = {
+    sender: hasSmtp() ? "gmail-smtp" : "resend",
     configured: hasResend(),
     webhook_secret: !!config.resendWebhookSecret,
     status: !hasResend()
       ? "not configured"
-      : deep
+      : deep && hasSmtp()
+        ? await smtpMailer.verify().then(() => "ok", (e: Error) => `error: ${e.message.slice(0, 120)}`)
+        : deep
         ? await probe("https://api.resend.com/domains", { headers: { Authorization: `Bearer ${config.resendApiKey}` } })
         : "configured",
   };

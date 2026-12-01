@@ -52,7 +52,7 @@ A rule-driven state machine with exactly one AI step (reading a guest's reply). 
 | Reminder timing (6.2, R2) | `src/lib/rules/schedule.ts` |
 | Final report (6.4, R14–R15) | `src/lib/rules/report.ts` |
 | Reply parser: Claude Haiku 5.5 → Gemini → rules, via Cloudflare AI Gateway when set (7.2) | `src/lib/parse/` |
-| Email templates + mailers (Resend / demo outbox) | `src/lib/email/` |
+| Email templates + mailers (Gmail SMTP or Resend / demo outbox) | `src/lib/email/` |
 | Outbox: enqueue → re-check send rule → send (8.2, R17) | `src/lib/engine/outbox.ts` |
 | Inbound: match → parse → decide | `src/lib/engine/inbound.ts` |
 | Close: allocate, waitlist, escalations, report | `src/lib/engine/close.ts` |
@@ -61,7 +61,7 @@ A rule-driven state machine with exactly one AI step (reading a guest's reply). 
 | Screens and components | `src/app/`, `src/components/`, `src/lib/client/` |
 | Database schema, RLS, pg_cron | `supabase/migrations/0001_init.sql` |
 
-Safety properties enforced in code and tested: no email to declined/opted-out guests; max 2 reminders and 1 clarification; headcount never above capacity; only roster guests and the host are ever emailed (never the caterer); demo events can never reach Resend; every subject starts `[EV-xx]`; close runs exactly once.
+Every clear guest reply gets a reply back (a confirmation for a yes, one thank-you for a no). Safety properties enforced in code and tested: nothing after that thank-you to a declined guest and nothing at all to an opted-out one; max 2 reminders and 1 clarification; headcount never above capacity; only roster guests and the host are ever emailed (never the caterer); demo events can never reach Resend; every subject starts `[EV-xx]`; close runs exactly once.
 
 ## API
 
@@ -96,10 +96,11 @@ The template for hosts is served at `/BasilBrass_Input_Template.xlsx`.
 1. **Supabase** (one project for test, one for live): run `supabase/migrations/0001_init.sql` in the SQL editor. Enable `pg_cron` and `pg_net`. Turn on email (magic link) auth.
 2. **Vercel**: import the GitHub repo, add every variable from `.env.example` in Project → Settings → Environment Variables. The in-memory store does **not** work on Vercel (many short-lived instances), so Supabase is required there, even for the demo.
 3. **Scheduler**: Vercel Hobby cron runs only daily, so the per-minute tick comes from Supabase. Uncomment and run the `cron.schedule(...)` block at the bottom of the migration with your Vercel URL and `CRON_SECRET`.
-4. **Resend**: verify the sending domain, set the inbound webhook to `https://<your-app>/api/inbound`, copy the signing secret to `RESEND_WEBHOOK_SECRET`. A paid plan is needed for live events (free tier caps at 100/day, inbound counted).
-5. **Cloudflare AI Gateway** (replaces Portkey, which would not load): create a gateway, put the account and gateway IDs in `CF_AIG_ACCOUNT_ID` / `CF_AIG_GATEWAY_ID`, and a run-only gateway token in `CF_AIG_TOKEN` (gateways are authenticated by default). Provider keys stay in this app; the gateway adds logging, caching and retries. The daily budget cap is enforced in code (`DAILY_LLM_BUDGET_INR`).
-6. **Langfuse**: create a project and put its keys in `LANGFUSE_PUBLIC_KEY` / `LANGFUSE_SECRET_KEY`. Traces go to the OpenTelemetry endpoint (`/api/public/otel/v1/traces`); the old ingestion API was shut down on 2026-11-16.
-7. Check `https://<your-app>/api/health?deep=1`.
+4. **Sending**: set `SMTP_USER` (a Gmail address) and `SMTP_PASS` (a Gmail app password) to send invitations to any guest address from Gmail; replies still come back through Resend inbound via `EMAIL_REPLY_TO`. Without SMTP, Resend sends instead (it needs a verified domain to reach anyone but the account owner).
+5. **Resend**: verify the sending domain (only if not using Gmail), set the inbound webhook to `https://<your-app>/api/inbound`, copy the signing secret to `RESEND_WEBHOOK_SECRET`. A paid plan is needed for live events (free tier caps at 100/day, inbound counted).
+6. **Cloudflare AI Gateway** (replaces Portkey, which would not load): create a gateway, put the account and gateway IDs in `CF_AIG_ACCOUNT_ID` / `CF_AIG_GATEWAY_ID`, and a run-only gateway token in `CF_AIG_TOKEN` (gateways are authenticated by default). Provider keys stay in this app; the gateway adds logging, caching and retries. The daily budget cap is enforced in code (`DAILY_LLM_BUDGET_INR`).
+7. **Langfuse**: create a project and put its keys in `LANGFUSE_PUBLIC_KEY` / `LANGFUSE_SECRET_KEY`. Traces go to the OpenTelemetry endpoint (`/api/public/otel/v1/traces`); the old ingestion API was shut down on 2026-11-16.
+8. Check `https://<your-app>/api/health?deep=1`.
 
 ## Things to verify at setup (from the PRD's "re-check at setup" notes)
 

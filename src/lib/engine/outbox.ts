@@ -19,6 +19,7 @@ export async function enqueueGuestEmail(
   store: Store = getStore(),
 ) {
   const ctx = { event, guest };
+  const keySuffix = typeof meta?.key === "string" ? `:${meta.key}` : "";
   return store.insertMessage({
     id: uid(),
     event_id: event.id,
@@ -28,7 +29,7 @@ export async function enqueueGuestEmail(
     subject: render(kind, ctx).subject,
     to_email: guest.email,
     from_email: null,
-    idempotency_key: `${event.id}:${guest.guest_id}:${kind}`,
+    idempotency_key: `${event.id}:${guest.guest_id}:${kind}${keySuffix}`,
     provider_message_id: null,
     rfc_message_id: newRfcMessageId(),
     in_reply_to: null,
@@ -78,6 +79,13 @@ export async function enqueueHostEmail(
 /** Why a guest email may not go out now, or null if it may. Pure. */
 export function guestSendBlock(kind: GuestEmailKind, event: EventRow, guest: GuestRow | null, now: number): string | null {
   if (!guest) return "not a roster guest (R17)";
+  // The one letter a decliner receives: a single thank-you, right after their reply (never reminders).
+  if (kind === "declined_ack") {
+    if (guest.state !== "DECLINED") return `guest ${guest.state}`;
+    if (guest.undeliverable) return "address undeliverable";
+    if (event.status !== "running" && event.status !== "closing") return `event ${event.status}`;
+    return null;
+  }
   if (guest.state === "DECLINED" || guest.state === "OPTED_OUT") return `guest ${guest.state} (R3)`;
   if (guest.undeliverable) return "address undeliverable";
   const closeAt = event.close_at ? Date.parse(event.close_at) : 0;
@@ -101,7 +109,12 @@ export function guestSendBlock(kind: GuestEmailKind, event: EventRow, guest: Gue
     case "waitlist":
       if (guest.final_status !== "WAITLISTED") return "guest not waitlisted";
       return null;
+    case "confirmed":
+      if (event.status !== "running") return `event ${event.status}`;
+      if (guest.state !== "ACCEPTED") return `guest ${guest.state}`;
+      return null;
   }
+  return null;
 }
 
 export interface DrainResult {
@@ -121,7 +134,7 @@ export async function drainOutbox(eventId: string, store: Store = getStore(), li
   if (!event0) return result;
   const mailer = mailerFor(event0.mode);
   const globalPause = await isGloballyPaused(store);
-  const minGapMs = mailer.name === "resend" ? Math.ceil(1000 / CAPS.sendsPerSecond) : 0;
+  const minGapMs = mailer.name === "resend" || mailer.name === "smtp" ? Math.ceil(1000 / CAPS.sendsPerSecond) : 0;
 
   // Host emails at close first (escalations "at once", then the report), then guests.
   const priority: Record<string, number> = { escalation: 0, final_report: 1, invalid_upload: 1 };

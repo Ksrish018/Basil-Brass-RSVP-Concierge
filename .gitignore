@@ -17,3 +17,10 @@ evals/report.md
 .vercel
 .env*
 !.env.example
+
+# demo video build artifacts
+demo-video/footage/
+demo-video/audio/
+demo-video/narration/
+demo-video/build/
+demo-video/out/

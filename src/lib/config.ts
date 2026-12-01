@@ -17,6 +17,11 @@ export const config = {
   emailFrom: env("EMAIL_FROM"),
   /** Where guest replies go (e.g. rsvp@<id>.resend.app without a custom domain). */
   emailReplyTo: env("EMAIL_REPLY_TO"),
+  /** Gmail (or any SMTP) sender: delivers to any address, unlike Resend's onboarding sender. */
+  smtpUser: env("SMTP_USER"),
+  smtpPass: env("SMTP_PASS"),
+  smtpHost: env("SMTP_HOST") ?? "smtp.gmail.com",
+  smtpPort: Number(env("SMTP_PORT") ?? "465"),
 
   // Cloudflare AI Gateway (replaces Portkey): logging, caching, retries in front of the model.
   cfAigAccountId: env("CF_AIG_ACCOUNT_ID"),
@@ -39,7 +44,9 @@ export const config = {
 };
 
 export const hasSupabase = () => !!(config.supabaseUrl && config.supabaseServiceKey);
-export const hasResend = () => !!(config.resendApiKey && config.emailFrom);
+export const hasSmtp = () => !!(config.smtpUser && config.smtpPass);
+/** True when live email can go out (SMTP preferred, else Resend). */
+export const hasResend = () => hasSmtp() || !!(config.resendApiKey && config.emailFrom);
 export const hasModel = () =>
   !!(config.anthropicApiKey || config.geminiApiKey);
 export const hasGateway = () => !!(config.cfAigAccountId && config.cfAigGatewayId);
