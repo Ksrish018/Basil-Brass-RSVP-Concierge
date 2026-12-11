@@ -162,6 +162,22 @@ describe("guest email loop", () => {
     expect(after[0].text).toContain("will not write to you again");
   });
 
+  it("a reply from the same inbox without its +tag is matched to that guest", async () => {
+    await startLive({ guests: [["G001", "Pia Probe", "squad+gp1@example.com", "No"]] });
+    const inv = env.mailer.sent.find((m) => m.to === "squad+gp1@example.com")!;
+    const { row } = await recordInbound({ providerId: "p-tag", from: "squad@example.com", subject: `Re: ${inv.subject}`, inReplyTo: inv.rfcMessageId, body: "Yes, coming alone" });
+    const r = await processInbound(row.id);
+    expect(r.guestId).toBe("G001");
+    expect(env.mailer.sent.filter((m) => m.subject.includes("your reply"))).toHaveLength(1);
+  });
+
+  it("an untagged sender shared by several +tag guests is never guessed (R16)", async () => {
+    await startLive({ guests: [["G001", "A", "squad+g01@example.com", "No"], ["G002", "B", "squad+g02@example.com", "No"]] });
+    const { row } = await recordInbound({ providerId: "p-amb", from: "squad@example.com", subject: "Re: [EV-01] RSVP", inReplyTo: null, body: "Yes" });
+    const r = await processInbound(row.id);
+    expect(r.guestId).toBeUndefined();
+  });
+
   it("R12: a reply after close is logged, not acted on, and counted", async () => {
     const id = await startLive({ guests: [guestRow(1)] });
     await runToClose(46);

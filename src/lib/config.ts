@@ -22,6 +22,8 @@ export const config = {
   smtpPass: env("SMTP_PASS"),
   smtpHost: env("SMTP_HOST") ?? "smtp.gmail.com",
   smtpPort: Number(env("SMTP_PORT") ?? "465"),
+  /** Replies sent to the sender address land in this inbox; the tick reads [EV-xx] mail from it. */
+  imapHost: env("IMAP_HOST") ?? "imap.gmail.com",
 
   // Cloudflare AI Gateway (replaces Portkey): logging, caching, retries in front of the model.
   cfAigAccountId: env("CF_AIG_ACCOUNT_ID"),

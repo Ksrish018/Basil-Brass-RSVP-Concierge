@@ -1,5 +1,6 @@
 // /api/tick (pg_cron every minute) and the demo tick. Computes due actions from the
 // database each run, so a missed or doubled tick never sends twice (PRD 6.2).
+import { pollGmailInbox } from "./gmailInbox";
 import { CAPS } from "../config";
 import { dueReminder } from "../rules/schedule";
 import { getStore, type Store } from "../store";
@@ -63,6 +64,11 @@ export async function tickEvent(event: EventRow, store: Store = getStore()): Pro
 /** Live tick: every running live event, plus unmatched-event replies and housekeeping. */
 export async function tickAll(store: Store = getStore()) {
   await releaseStaleClaims(store);
+  // Replies sent to the sender's Gmail address instead of the reply-to address.
+  const gmail = await pollGmailInbox(store).catch((e) => {
+    console.error("[tick] gmail inbox poll failed", e);
+    return { error: (e as Error).message };
+  });
   // Replies not yet tied to an event get matched (or marked unmatched).
   for (const m of await pendingInbound(store, null)) await processInbound(m.id, store);
 
@@ -78,7 +84,7 @@ export async function tickAll(store: Store = getStore()) {
   }
   await store.setSetting("last_tick", { at: iso(clock.now()) });
   const housekeeping = await housekeep(store);
-  return { events: results, housekeeping };
+  return { events: results, housekeeping, gmail };
 }
 
 async function housekeep(store: Store) {

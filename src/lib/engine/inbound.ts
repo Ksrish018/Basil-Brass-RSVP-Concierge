@@ -19,6 +19,17 @@ export interface InboundInput {
   body?: string | null; // demo replies carry the body; Resend webhooks do not
   eventIdHint?: string | null;
   receivedAtIso?: string;
+  /** The reply's own RFC Message-ID, when known (Gmail inbox path). */
+  rfcMessageId?: string | null;
+}
+
+/** Same mailbox, ignoring a +tag: "a+g01@x.co" and "a@x.co" are one person's inbox. */
+export function sameMailbox(a: string, b: string): boolean {
+  const norm = (e: string) => {
+    const [local = "", domain = ""] = e.toLowerCase().trim().split("@");
+    return `${local.split("+")[0]}@${domain}`;
+  };
+  return a.toLowerCase().trim() === b.toLowerCase().trim() || norm(a) === norm(b);
 }
 
 export async function recordInbound(input: InboundInput, store: Store = getStore()) {
@@ -33,7 +44,7 @@ export async function recordInbound(input: InboundInput, store: Store = getStore
     from_email: input.from.toLowerCase(),
     idempotency_key: `in:${input.providerId}`,
     provider_message_id: input.providerId,
-    rfc_message_id: null,
+    rfc_message_id: input.rfcMessageId ?? null,
     in_reply_to: input.inReplyTo,
     body: input.body ?? null,
     status: "received",
@@ -58,7 +69,8 @@ export async function matchReply(msg: MessageRow, store: Store): Promise<{ event
       event = await store.getEvent(parent.event_id);
       const g = event ? await store.getGuest(event.id, parent.guest_id) : null;
       // Same thread but a different sender (e.g. a spouse's address) is unmatched, not guessed.
-      if (g && g.email === from) guest = g;
+      // A reply from the same inbox without its +tag (mail servers often drop it) is the guest.
+      if (g && sameMailbox(g.email, from)) guest = g;
       return { event, guest };
     }
   }
@@ -75,6 +87,11 @@ export async function matchReply(msg: MessageRow, store: Store): Promise<{ event
   if (event) {
     const guests = await store.listGuests(event.id);
     guest = guests.find((g) => g.email === from) ?? null;
+    if (!guest) {
+      // Without the +tag, accept only when exactly one guest shares that inbox (R16: never guess).
+      const same = guests.filter((g) => sameMailbox(g.email, from));
+      if (same.length === 1) guest = same[0];
+    }
   }
   return { event, guest };
 }
